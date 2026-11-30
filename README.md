@@ -20,6 +20,20 @@ Wrapper around AVFoundation camera. Works with several data outputs, such as met
 
 ## Installation
 
+### Swift Package Manager
+
+To integrate VideoCamera into your Xcode project with Swift Package Manager, add it to the `dependencies` of your `Package.swift`:
+
+```swift
+dependencies: [
+    .package(url: "https://github.com/shakurocom/VideoCamera.git", from: "1.0.2")
+]
+```
+
+Then add `VideoCamera` product to your target's dependencies and `import VideoCamera`.
+
+Alternatively, in Xcode select **File > Add Package Dependencies...** and enter the repository URL.
+
 ### CocoaPods
 
 To integrate VideoCamera into your Xcode project with CocoaPods, specify it in your `Podfile`:

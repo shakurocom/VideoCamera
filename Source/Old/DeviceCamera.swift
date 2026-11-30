@@ -5,7 +5,11 @@
 
 @preconcurrency import AVFoundation
 import UIKit
+#if canImport(Shakuro_CommonTypes)
 import Shakuro_CommonTypes
+#else
+import CommonTypes
+#endif
 
 internal final class DeviceCamera: NSObject, @unchecked Sendable {
 

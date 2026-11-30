@@ -5,7 +5,11 @@
 
 import AVFoundation
 import Foundation
+#if canImport(Shakuro_CommonTypes)
 import Shakuro_CommonTypes
+#else
+import CommonTypes
+#endif
 
 public class VideoCameraFactory {
 
@@ -19,17 +23,17 @@ public class VideoCameraFactory {
     @MainActor
     public static func createCamera(configuration: VideoCameraConfiguration) -> VideoCamera {
         let camera: VideoCamera
-        if DeviceType.current().isSimulator() {
-            do {
-                camera = try SimulatorCamera(configuration: configuration)
-            } catch let error as VideoCameraError {
-                fatalError("VideoCamera: " + error.localizedDescription)
-            } catch let error {
-                fatalError("VideoCamera: " + error.localizedDescription)
-            }
-        } else {
-            camera = DeviceCamera(configuration: configuration)
+#if targetEnvironment(simulator)
+        do {
+            camera = try SimulatorCamera(configuration: configuration)
+        } catch let error as VideoCameraError {
+            fatalError("VideoCamera: " + error.localizedDescription)
+        } catch let error {
+            fatalError("VideoCamera: " + error.localizedDescription)
         }
+#else
+        camera = DeviceCamera(configuration: configuration)
+#endif
         return camera
     }
 
