@@ -1,7 +1,7 @@
 ![Shakuro VideoCamera](Resources/title_image.png)
 <br><br>
 # VideoCamera
-![Version](https://img.shields.io/badge/version-1.0.0-blue.svg)
+![Version](https://img.shields.io/badge/version-1.0.3-blue.svg)
 ![Platform](https://img.shields.io/badge/platform-iOS-lightgrey.svg)
 ![License MIT](https://img.shields.io/badge/license-MIT-green.svg)
 
@@ -26,7 +26,7 @@ To integrate VideoCamera into your Xcode project with Swift Package Manager, add
 
 ```swift
 dependencies: [
-    .package(url: "https://github.com/shakurocom/VideoCamera.git", from: "1.0.2")
+    .package(url: "https://github.com/shakurocom/VideoCamera.git", from: "1.0.3")
 ]
 ```
 
