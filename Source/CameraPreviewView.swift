@@ -30,7 +30,7 @@ public class PreviewView: UIView, PreviewTarget {
         // The capture APIs require running on a real device. If running
         // in Simulator, display a static image to represent the video feed.
         let imageView = UIImageView(frame: UIScreen.main.bounds)
-        imageView.image = UIImage(named: "test_image.jpg", in: Bundle(for: PreviewView.self), compatibleWith: nil)
+        imageView.image = UIImage(named: "test_image.jpg", in: Bundle.videoCameraResources, compatibleWith: nil)
         imageView.contentMode = .scaleAspectFill
         imageView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         addSubview(imageView)
@@ -133,6 +133,18 @@ struct DefaultPreviewSource: PreviewSource {
 
     func disconnect(from target: PreviewTarget) {
         target.clearSession()
+    }
+
+}
+
+private extension Bundle {
+
+    static var videoCameraResources: Bundle {
+#if SWIFT_PACKAGE
+        return Bundle.module
+#else
+        return Bundle(for: PreviewView.self)
+#endif
     }
 
 }
