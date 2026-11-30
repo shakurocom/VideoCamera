@@ -7,7 +7,6 @@ import AVFoundation
 import Foundation
 import UIKit
 
-@MainActor
 internal class SimulatorCamera {
 
     // general
@@ -27,10 +26,12 @@ internal class SimulatorCamera {
     private weak var videoFeedbackHandler: VideoCameraSimulatedVideoDataOutputHandler?
 
     // preview
+    @MainActor
     private let cameraPreviewView: SimulatorCameraPreviewView
 
     // MARK: - Initialization
 
+    @MainActor
     internal init(configuration: VideoCameraConfiguration) throws {
         workQueue = DispatchQueue(label: "com.shakuro.simulatorcamera.workqueue")
         delegate = configuration.cameraDelegate
@@ -61,7 +62,7 @@ internal class SimulatorCamera {
 
         // simulate creation of capture device
         VideoCameraFactory.requestAuthorizationForVideo(completion: { (_: Bool) in
-            DispatchQueue.main.async(execute: { // TODO: implement - called on background
+            DispatchQueue.main.async(execute: {
                 self.delegate?.videoCamera(self, authorizationStatusChanged: VideoCameraFactory.authorizationStatusForVideo())
             })
         })
@@ -168,7 +169,9 @@ extension SimulatorCamera: VideoCamera {
     }
 
     func startSession() {
-        cameraPreviewView.setImageHidden(false)
+        Task(operation: { @MainActor [weak self] in
+            self?.cameraPreviewView.setImageHidden(false)
+        })
         if let bufferHandler = videoFeedbackHandler {
             // create simulated buffer, if it is not created yet
             if videoFeedbackPixelBuffer == nil {
@@ -196,7 +199,9 @@ extension SimulatorCamera: VideoCamera {
     func stopSession() {
         videoFeedbackTimer?.cancel()
         videoFeedbackTimer = nil
-        cameraPreviewView.setImageHidden(true)
+        Task(operation: { @MainActor [weak self] in
+            self?.cameraPreviewView.setImageHidden(true)
+        })
     }
 
     func setVideoPreviewPaused(_ paused: Bool) {
@@ -211,7 +216,7 @@ extension SimulatorCamera: VideoCamera {
         }
     }
 
-    func capturePhoto(completionBlock: @escaping (Data?, Error?) -> Void) {
+    func capturePhoto(completionBlock: @escaping @Sendable (Data?, Error?) -> Void) {
         let image = UIImage(cgImage: simulatedImage)
         if let imageData = image.jpegData(compressionQuality: 1) {
             completionBlock(imageData, nil)

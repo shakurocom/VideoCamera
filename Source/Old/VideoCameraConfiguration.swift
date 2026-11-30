@@ -10,7 +10,7 @@ import UIKit
 /**
  Initial configuration for video camera.
  */
-public struct VideoCameraConfiguration {
+public struct VideoCameraConfiguration: @unchecked Sendable {
 
     // MARK: Generic
     public var flashColor: UIColor?

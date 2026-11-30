@@ -3,22 +3,20 @@
 // Sergey Laschuk
 //
 
-import AVFoundation
+@preconcurrency import AVFoundation
 import UIKit
 import Shakuro_CommonTypes
 
-@MainActor
-internal class DeviceCamera: NSObject {
+internal final class DeviceCamera: NSObject, @unchecked Sendable {
 
     private enum InitializationStatus {
         case notInitialized
         case initialized
         case initializationError
-        case waitingForAuthorization
     }
 
     // delayed init
-    private var initialConfiguration: VideoCameraConfiguration?
+    private let initialConfiguration: VideoCameraConfiguration?
 
     // general
     private weak var delegate: VideoCameraDelegate?
@@ -34,6 +32,7 @@ internal class DeviceCamera: NSObject {
     private var cameraShouldStartSessionAfterInitialization: Bool = false
 
     // preview
+    @MainActor
     private let cameraPreviewView: DeviceCameraPreviewView
 
     // still images (photos)
@@ -54,6 +53,7 @@ internal class DeviceCamera: NSObject {
 
     // MARK: - Initialization
 
+    @MainActor
     internal init(configuration: VideoCameraConfiguration) {
         initialConfiguration = configuration
         delegate = configuration.cameraDelegate
@@ -78,6 +78,44 @@ internal class DeviceCamera: NSObject {
         let center = NotificationCenter.default
         for token in notificationTokens {
             center.removeObserver(token)
+        }
+    }
+
+    // MARK: - Private
+
+    private func authorizedSetup() {
+        guard cameraDeviceInitializationStatus == .notInitialized else {
+            return
+        }
+
+        let status = VideoCameraFactory.authorizationStatusForVideo()
+        videoAuthorizationStatusChanged(to: status)
+        switch status {
+        case .notDetermined:
+            VideoCameraFactory.requestAuthorizationForVideo(completion: { (authGranted: Bool) in
+                self.workQueue.async(execute: {
+                    if authGranted {
+                        self.videoAuthorizationStatusChanged(to: .authorized)
+                        self.setupCaptureSession(configuration: self.initialConfiguration)
+                    } else {
+                        self.videoAuthorizationStatusChanged(to: .denied)
+                        // do nothing - we will try to check authorization on 'startSession'
+                    }
+                })
+            })
+
+        case .restricted,
+             .denied:
+            // do nothing - access is not granted - camera will be not initialized
+            break
+
+        case .authorized:
+            workQueue.async(execute: {
+                self.setupCaptureSession(configuration: self.initialConfiguration)
+            })
+
+        @unknown default:
+            break // like 'denied'
         }
     }
 
@@ -130,7 +168,11 @@ internal class DeviceCamera: NSObject {
                 }
         })
         notificationTokens.append(token)
-        cameraPreviewView.setCaptureSession(session)
+        Task(operation: { @MainActor [weak self] in
+            if let session = self?.captureSession {
+                self?.cameraPreviewView.setCaptureSession(session)
+            }
+        })
         if session.canAddInput(deviceInput) {
             session.addInput(deviceInput)
 
@@ -148,8 +190,10 @@ internal class DeviceCamera: NSObject {
                 }
                 useDeviceOrientationListener = configuration.usePreciseOrientationDetectionMethod
                 if useDeviceOrientationListener {
-                    deviceOrientationListener = DeviceOrientationListener()
-                    deviceOrientationListener?.beginListeningDeviceOrientation()
+                    Task(operation: { @MainActor in
+                        deviceOrientationListener = DeviceOrientationListener()
+                        deviceOrientationListener?.beginListeningDeviceOrientation()
+                    })
                 }
             }
 
@@ -201,45 +245,6 @@ internal class DeviceCamera: NSObject {
             cameraDeviceInitializationStatus = .initializationError
             delegate?.videoCamera(self, error: VideoCameraError.cantAttachVideoInput)
         }
-        initialConfiguration = nil
-    }
-
-    // MARK: - Private
-
-    private func authorizedSetup() {
-        guard (cameraDeviceInitializationStatus == .notInitialized) || (cameraDeviceInitializationStatus == .waitingForAuthorization) else {
-            return
-        }
-
-        let status = VideoCameraFactory.authorizationStatusForVideo()
-        videoAuthorizationStatusChanged(to: status)
-        switch status {
-        case .notDetermined:
-            VideoCameraFactory.requestAuthorizationForVideo(completion: { (authGranted: Bool) in
-                self.workQueue.async(execute: {
-                    if authGranted {
-                        self.videoAuthorizationStatusChanged(to: .authorized)
-                        self.setupCaptureSession(configuration: self.initialConfiguration)
-                    } else {
-                        self.videoAuthorizationStatusChanged(to: .denied)
-                        // do nothing - we will try to check authorization on 'startSession'
-                    }
-                })
-            })
-
-        case .restricted,
-             .denied:
-            // do nothing - access is not granted - camera will be not initialized
-            break
-
-        case .authorized:
-            workQueue.async(execute: {
-                self.setupCaptureSession(configuration: self.initialConfiguration)
-            })
-
-        @unknown default:
-            break // like 'denied'
-        }
     }
 
     private func videoAuthorizationStatusChanged(to newValue: AVAuthorizationStatus) {
@@ -278,6 +283,7 @@ extension DeviceCamera: AVCapturePhotoCaptureDelegate {
 
     func photoOutput(_ output: AVCapturePhotoOutput, didFinishProcessingPhoto photo: AVCapturePhoto, error: Error?) {
         // photo is captured and processed - ready for consume
+        let imageData = photo.fileDataRepresentation()
         workQueue.async(execute: {
             guard self.cameraDeviceInitializationStatus == .initialized,
                 self.isCapturingPhoto,
@@ -288,8 +294,8 @@ extension DeviceCamera: AVCapturePhotoCaptureDelegate {
             if let actualError = error {
                 completionBlock(nil, actualError)
             } else {
-                if let imageData = photo.fileDataRepresentation() {
-                    completionBlock(imageData, nil)
+                if let imageDataActual = imageData {
+                    completionBlock(imageDataActual, nil)
                 } else {
                     completionBlock(nil, VideoCameraError.cantFlattenCapturedPhotoToData)
                 }
@@ -630,12 +636,12 @@ extension DeviceCamera: VideoCamera {
 
     var videoDataOutputSize: CGSize {
         guard self.cameraDeviceInitializationStatus == .initialized,
-            let output = videoDataOutput
-            else {
-                return CGSize.zero
+              let output = videoDataOutput
+        else {
+            return CGSize.zero
         }
         if let width = (output.videoSettings[kCVPixelBufferWidthKey as String]) as? NSNumber,
-            let height = output.videoSettings[kCVPixelBufferHeightKey as String] as? NSNumber {
+           let height = output.videoSettings[kCVPixelBufferHeightKey as String] as? NSNumber {
             return CGSize(width: width.doubleValue, height: height.doubleValue)
         } else {
             return CGSize.zero
@@ -644,10 +650,10 @@ extension DeviceCamera: VideoCamera {
 
     var videoDataOutputOrientation: AVCaptureVideoOrientation {
         guard self.cameraDeviceInitializationStatus == .initialized,
-            let output = videoDataOutput,
-            let connection = output.connection(with: AVMediaType.video)
-            else {
-                return AVCaptureVideoOrientation.portrait
+              let output = videoDataOutput,
+              let connection = output.connection(with: AVMediaType.video)
+        else {
+            return AVCaptureVideoOrientation.portrait
         }
         return connection.videoOrientation
     }
@@ -662,13 +668,9 @@ extension DeviceCamera: VideoCamera {
                 self.cameraShouldStartSessionAfterInitialization = true
                 return
 
-            case .waitingForAuthorization:
-                self.cameraShouldStartSessionAfterInitialization = true
-                self.authorizedSetup()
-
             case .initialized:
                 if let session = self.captureSession, !session.isRunning {
-                    DispatchQueue.main.async(execute: {
+                    Task(operation: { @MainActor in
                         session.startRunning()
                     })
                 }
@@ -680,13 +682,12 @@ extension DeviceCamera: VideoCamera {
         workQueue.async(execute: {
             switch self.cameraDeviceInitializationStatus {
 
-            case .notInitialized,
-                 .waitingForAuthorization:
+            case .notInitialized:
                 self.cameraShouldStartSessionAfterInitialization = false
 
             case .initialized:
                 if let session = self.captureSession, session.isRunning {
-                    DispatchQueue.main.async(execute: {
+                    Task(operation: { @MainActor in
                         session.stopRunning()
                     })
                 }
@@ -698,6 +699,7 @@ extension DeviceCamera: VideoCamera {
         })
     }
 
+    @MainActor
     func setVideoPreviewPaused(_ paused: Bool) {
         self.cameraPreviewView.setVideoPreviewPaused(paused)
     }
@@ -706,10 +708,11 @@ extension DeviceCamera: VideoCamera {
         internalCapturePhoto(delegate: delegate, completionBlock: nil)
     }
 
-    func capturePhoto(completionBlock: @escaping (_ imageData: Data?, _ error: Error?) -> Void) {
+    func capturePhoto(completionBlock: @escaping @Sendable (_ imageData: Data?, _ error: Error?) -> Void) {
         internalCapturePhoto(delegate: nil, completionBlock: completionBlock)
     }
 
+    @MainActor
     var metadataRectOfInterest: CGRect {
         get {
             if self.cameraDeviceInitializationStatus == .initialized, let output = metadataOutput {
@@ -721,18 +724,20 @@ extension DeviceCamera: VideoCamera {
         set {
             workQueue.async(execute: {
                 guard self.cameraDeviceInitializationStatus == .initialized,
-                    let output = self.metadataOutput
-                    else {
-                        return
+                      let output = self.metadataOutput
+                else {
+                    return
                 }
-                DispatchQueue.main.async(execute: {
-                    let rect = self.cameraPreviewView.metadataOutputRectConverted(fromLayerRect: newValue)
-                    output.rectOfInterest = rect
+                Task(operation: { @MainActor [weak self] in
+                    if let rect = self?.cameraPreviewView.metadataOutputRectConverted(fromLayerRect: newValue) {
+                        output.rectOfInterest = rect
+                    }
                 })
             })
         }
     }
 
+    @MainActor
     func transformedMetadataObject(_ metadataObject: AVMetadataObject) -> AVMetadataObject? {
         return cameraPreviewView.transformedMetadataObject(metadataObject)
     }
@@ -770,7 +775,8 @@ extension DeviceCamera {
         }
     }
 
-    private func internalCapturePhoto(delegate: AVCapturePhotoCaptureDelegate?, completionBlock: ((_ imageData: Data?, _ error: Error?) -> Void)?) {
+    private func internalCapturePhoto(delegate: AVCapturePhotoCaptureDelegate?,
+                                      completionBlock: (@Sendable (_ imageData: Data?, _ error: Error?) -> Void)?) {
         workQueue.async(execute: {
             guard self.cameraDeviceInitializationStatus == .initialized,
                 !self.isCapturingPhoto,
@@ -791,6 +797,7 @@ extension DeviceCamera {
         })
     }
 
+    @MainActor
     private func orientationFromDevice() -> AVCaptureVideoOrientation {
         let orientation: UIDeviceOrientation
         if useDeviceOrientationListener, let listener = deviceOrientationListener {

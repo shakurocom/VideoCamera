@@ -1,6 +1,6 @@
 source 'https://github.com/CocoaPods/Specs.git'
 
-platform :ios, '15.0'
+platform :ios, '16.0'
 
 use_frameworks!
 
@@ -9,12 +9,21 @@ workspace 'VideoCamera'
 target 'VideoCamera_Framework' do
     project 'VideoCamera_Framework.xcodeproj'
     pod 'Shakuro.CommonTypes', '1.9.5'
+    pod 'Shakuro.BroadcastAsyncStream', '1.0.2'
 end
 
 target 'VideoCamera_Example' do
     project 'VideoCamera_Example.xcodeproj'
     pod 'Shakuro.CommonTypes', '1.9.5'
-    pod 'SwiftLint', '0.57.1'
+    pod 'SwiftLint'
+    pod 'Shakuro.BroadcastAsyncStream', '1.0.2'
+end
+
+target 'VideoCamera_ExampleSwiftUI' do
+    project 'VideoCamera_ExampleSwiftUI.xcodeproj'
+    pod 'Shakuro.CommonTypes', '1.9.5'
+    pod 'SwiftLint'
+    pod 'Shakuro.BroadcastAsyncStream', '1.0.2'
 end
 
 post_install do |installer|

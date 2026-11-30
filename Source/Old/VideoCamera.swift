@@ -43,7 +43,8 @@ public protocol VideoCamera {
     func setVideoPreviewPaused(_ paused: Bool)
 
     func capturePhoto(delegate: AVCapturePhotoCaptureDelegate)  // full-power method
-    func capturePhoto(completionBlock: @escaping (_ imageData: Data?, _ error: Error?) -> Void)    // convinience method with easy-to-use completion block
+    // convinience method with easy-to-use completion block
+    func capturePhoto(completionBlock: @escaping @Sendable (_ imageData: Data?, _ error: Error?) -> Void)
 
     var metadataRectOfInterest: CGRect { get set }          // in coordinates of preview view
     func transformedMetadataObject(_ metadataObject: AVMetadataObject) -> AVMetadataObject? // transform metadata object into preview layer's coordinates
@@ -58,7 +59,6 @@ public protocol VideoCameraSimulatedVideoDataOutputHandler: AnyObject {
 /**
  Delegate will be called from background thread.
  */
-@MainActor
 public protocol VideoCameraDelegate: AnyObject {
     func videoCamera(_ videoCamera: VideoCamera, error: Error)  // error was encountered
     func videoCameraInitialized(_ videoCamera: VideoCamera, errors: [VideoCameraError])     // initialization finished. Errors returned here are not critical
